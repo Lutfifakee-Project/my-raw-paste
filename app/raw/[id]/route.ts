@@ -1,37 +1,31 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { neon } from '@neondatabase/serverless';
+import { NextRequest, NextResponse } from 'next/server';
 
-// Perlu deklarasi ulang karena di file terpisah
-const pasteStore = new Map<string, { content: string; createdAt: number }>()
-
-// HACK: Kita perlu akses store yang sama
-// Untuk sementara, gunakan global
-declare global {
-  var __pasteStore: Map<string, { content: string; createdAt: number }> | undefined
-}
-
-const getStore = () => {
-  if (!global.__pasteStore) {
-    global.__pasteStore = new Map()
-  }
-  return global.__pasteStore
-}
+const sql = neon(process.env.POSTGRES_URL!);
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const id = params.id
-  const store = getStore()
-  const paste = store.get(id)
-
-  if (!paste) {
-    return new NextResponse('Paste not found', { status: 404 })
-  }
-
-  return new NextResponse(paste.content, {
-    headers: {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'Cache-Control': 'no-cache, no-store, must-revalidate'
+  const { id } = await params;
+  
+  try {
+    const result = await sql`
+      SELECT content FROM pastes WHERE id = ${id}
+    `;
+    
+    if (result.length === 0) {
+      return new NextResponse('Paste not found', { status: 404 });
     }
-  })
+
+    return new NextResponse(result[0].content, {
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-cache, no-store, must-revalidate'
+      }
+    });
+  } catch (error) {
+    console.error('Raw fetch error:', error);
+    return new NextResponse('Internal Server Error', { status: 500 });
+  }
 }

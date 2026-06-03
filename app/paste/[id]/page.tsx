@@ -3,13 +3,26 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 
-export default function PastePage({ params }: { params: { id: string } }) {
+export default function PastePage({ params }: { params: Promise<{ id: string }> }) {
   const [content, setContent] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [id, setId] = useState<string | null>(null)
 
   useEffect(() => {
-    fetch(`/api/paste?id=${params.id}`)
+    // Unwrap params Promise
+    params.then((resolvedParams) => {
+      setId(resolvedParams.id)
+    }).catch((err) => {
+      setError(err.message)
+      setLoading(false)
+    })
+  }, [params])
+
+  useEffect(() => {
+    if (!id) return
+
+    fetch(`/api/paste?id=${id}`)
       .then(res => {
         if (!res.ok) throw new Error('Paste not found')
         return res.json()
@@ -17,7 +30,7 @@ export default function PastePage({ params }: { params: { id: string } }) {
       .then(data => setContent(data.content))
       .catch(err => setError(err.message))
       .finally(() => setLoading(false))
-  }, [params.id])
+  }, [id])
 
   const handleCopy = () => {
     navigator.clipboard.writeText(content)
@@ -46,11 +59,11 @@ export default function PastePage({ params }: { params: { id: string } }) {
         <div className="bg-white rounded-lg shadow-sm p-6">
           <div className="flex justify-between items-center mb-4 pb-4 border-b">
             <h1 className="text-xl font-semibold">
-              Paste ID: {params.id}
+              Paste ID: {id}
             </h1>
             <div className="space-x-2">
               <Link
-                href={`/raw/${params.id}`}
+                href={`/raw/${id}`}
                 target="_blank"
                 className="px-3 py-1 bg-gray-100 text-gray-700 rounded hover:bg-gray-200 text-sm"
               >
